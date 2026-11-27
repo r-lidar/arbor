@@ -7,6 +7,7 @@
 ### ENHANCEMENTS
 
 - `segment_ground()` classifies noise below the ground and is therefore more robust to low noise points
+- `segment_semantic()` builds its internal DTM much faster on very dense ground: it now keeps only the lowest ground point per 5 cm cell
 
 ### COMMAND LINE TOOLS
 

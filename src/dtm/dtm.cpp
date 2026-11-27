@@ -57,17 +57,32 @@ Raster dtm(const PointCloud& scene)
   IncrementalDelaunay::Triangulation d(index);
 
 
+  // Thin the ground points to at most one point per 5 cm cell (the lowest one)
+  // to bound the cost of the triangulation on very dense ground.
+  IncrementalDelaunay::Grid occupancy(xmin - x_offset, ymin - y_offset, xmax - x_offset, ymax - y_offset, 0.05);
+  std::vector<int> lowest(occupancy.get_ncells(), -1);
+
   for (unsigned int i = 0 ; i < n ; i++)
   {
-    if (scene.is_ground(i))
-    {
-       double x = scene.get_x(i) - x_offset;
-       double y = scene.get_y(i) - y_offset;
-       double z = scene.get_z(i);
-       IncrementalDelaunay::Vec2 p(x,y,z);
-       int t = d.findContainerTriangleFast(p);
-       d.delaunayInsertion(p, t);
-    }
+    if (!scene.is_ground(i)) continue;
+
+    int cell = occupancy.cell_from_xy(scene.get_x(i) - x_offset, scene.get_y(i) - y_offset);
+    if (cell < 0) continue;
+
+    int& j = lowest[cell];
+    if (j < 0 || scene.get_z(i) < scene.get_z(j)) j = i;
+  }
+
+  for (int i : lowest)
+  {
+    if (i < 0) continue;
+
+    double x = scene.get_x(i) - x_offset;
+    double y = scene.get_y(i) - y_offset;
+    double z = scene.get_z(i);
+    IncrementalDelaunay::Vec2 p(x,y,z);
+    int t = d.findContainerTriangleFast(p);
+    d.delaunayInsertion(p, t);
   }
 
   Raster dtm(xmin, ymin, xmax, ymax, 0.1);
