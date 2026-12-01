@@ -64,6 +64,16 @@ public:
   std::string country() const override;
 };
 
+class NorthernCalifornia : public Allometry
+{
+public:
+  double H_vs_DBH(double dbh) const override;
+  double DBH_vs_H(double H) const override;
+  std::string authors() const override;
+  std::string reference() const override;
+  std::string country() const override;
+};
+
 
 class CacaoAllometry : public Allometry
 {

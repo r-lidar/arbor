@@ -106,6 +106,28 @@ std::string FSMiombo::authors() const { return "r-lidar, inc"; }
 std::string FSMiombo::reference() const { return "Unpublished"; }
 std::string FSMiombo::country() const { return "Zambia"; }
 
+
+double NorthernCalifornia::H_vs_DBH(double dbh) const
+{
+  constexpr double a = 1.18;
+  constexpr double b = 0.822;
+
+  return a * std::pow(dbh*100, b);
+}
+
+double NorthernCalifornia::DBH_vs_H(double H) const
+{
+  constexpr double a = 1.18;
+  constexpr double b = 0.822;
+
+  return std::pow(H / a, 1.0 / b)/100;
+}
+
+
+std::string NorthernCalifornia::authors() const { return "r-lidar, inc"; }
+std::string NorthernCalifornia::reference() const { return "Unpublished"; }
+std::string NorthernCalifornia::country() const { return "California"; }
+
 double CacaoAllometry::H_vs_DBH(double dbh) const
 {
   return 36.03 * std::pow(1.0 - std::exp(-0.05 * dbh), 1.1);
@@ -158,7 +180,8 @@ namespace
       { "CostaCysneiros2020", &make<CostaCysneiros2020> },
       { "Griese2025",         &make<Griese2025Allometry> },
       { "Chenge2020",         &make<Chenge2020> },
-      { "FSMiombo",           &make<FSMiombo> }
+      { "FSMiombo",           &make<FSMiombo> },
+      { "NorthernCalifornia", &make<NorthernCalifornia> }
       //{ "Cacao",              &make<CacaoAllometry> }
     };
     return reg;
