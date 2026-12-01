@@ -22,7 +22,7 @@
 
 #include <algorithm>
 
-namespace arbor {
+namespace arbor::trajectory {
 
 Trajectory::Trajectory(std::vector<Pose> poses)
 {
@@ -74,18 +74,6 @@ Trajectory::Point Trajectory::position_at(double t, size_t &hint) const
   return interpolate(hint, t);
 }
 
-// ── Change ──────────────────────────────────────────────────────────────────────
-
-void Trajectory::translate(double dx, double dy, double dz)
-{
-  for (Point &p : positions)
-  {
-    p.x += dx;
-    p.y += dy;
-    p.z += dz;
-  }
-}
-
 // ── Helpers ─────────────────────────────────────────────────────────────────────
 
 // The last position at or before t starts the segment (upper_bound: after the positions at the same time, so the last
@@ -114,4 +102,4 @@ Trajectory::Point Trajectory::interpolate(size_t segment, double t) const
           from.z + fraction * (to.z - from.z)};
 }
 
-} // namespace arbor
+} // namespace arbor::trajectory

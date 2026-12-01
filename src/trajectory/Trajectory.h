@@ -24,7 +24,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace arbor {
+namespace arbor::trajectory {
 
 // Positions of the scanner ordered by time, to answer "where was it at time t" fast, in a hot loop: the position
 // between the two recorded positions around t, linearly interpolated.
@@ -39,7 +39,12 @@ namespace arbor {
 class Trajectory
 {
 public:
-  struct Point { double x, y, z; };
+  struct Point 
+  { 
+    double x;
+    double y;
+    double z; 
+  };
 
   // One recorded position.
   struct Pose
@@ -51,7 +56,6 @@ public:
   Trajectory() = default;
   explicit Trajectory(std::vector<Pose> poses); // any order: sorted by time (stable: equal times keep their order)
 
-  // Recorded positions, by increasing time
   bool                       empty()           const { return times.empty(); }
   size_t                     size()            const { return times.size(); }
   const std::vector<double> &get_times()       const { return times; }
@@ -60,16 +64,8 @@ public:
   double                     get_end_time()    const { return times.back(); }  // not empty() only
   bool                       covers(double t)  const { return !empty() && t >= times.front() && t <= times.back(); }
 
-  // Position at time t, linearly interpolated between the recorded positions around it. Clamped outside the recorded
-  // times (the first or the last position: check covers() when it matters). Empty: (0, 0, 0).
   Point position_at(double t) const;
-
-  // Same, for a sequence of queries: `hint` is the segment of the previous query (start at 0, keep the variable
-  // between the calls of one thread). The segment i joins the positions i and i + 1.
   Point position_at(double t, size_t &hint) const;
-
-  // Moves every position (e.g. from world coordinates to a local frame).
-  void translate(double dx, double dy, double dz);
 
 private:
   size_t segment_at(double t) const;                   // binary search: the segment i with times[i] <= t < times[i + 1]
@@ -79,6 +75,6 @@ private:
   std::vector<Point>  positions; // positions[i] at times[i]
 };
 
-} // namespace arbor
+} // namespace arbor::trajectory
 
 #endif // ARBOR_TRAJECTORY_H
