@@ -1,0 +1,54 @@
+# Arbor allometry database
+#
+# Height-diameter models used to predict the expected DBH of a tree from its height.
+# Coefficients are those of the original publications: DBH in centimeters and H in meters.
+# Arbor converts DBH from and to meters when it uses the models.
+#
+# Format: 'Key: value' lines, records separated by a blank line, '#' starts a comment line,
+# a line starting with a space continues the previous value.
+#
+#   Name       Model identifier
+#   Family     power             H = a * DBH^b                    Coef: a b
+#              chapman_richards  H = a * (1 - exp(-b * DBH))^c    Coef: a b c
+#              table             linear interpolation of the DBH and H fields
+#   Coef       Space separated coefficients
+#   DBH, H     Space separated values, DBH in cm and H in m (table family only), strictly increasing
+#   Authors, Reference, Country
+#
+# The first model is the default one.
+
+Name: Griese2025
+Family: chapman_richards
+Coef: 36.03 0.05 1.1
+Authors: Griese, N., Ritzert, M. & Nölke, N.
+Reference: https://doi.org/10.1038/s41597-025-06421-7
+Country: Germany
+
+# Published: ln(H) = 1.029 + 0.567 * ln(DBH)  ->  a = exp(1.029)
+Name: CostaCysneiros2020
+Family: power
+Coef: 2.798 0.567
+Authors: Costa Cysneiros, V., Pelissari, A. L., Gaui, T. D., Fiorentin, L. D., de Carvalho, D. C., Silveira Filho, T. B. & do Amaral Machado, S.
+Reference: https://doi.org/10.1139/cjfr-2020-0060
+Country: Brazil
+
+Name: Chenge2020
+Family: power
+Coef: 5.135 0.451
+Authors: Chenge, I. B.
+Reference: https://doi.org/10.1016/j.tfp.2020.100051
+Country: Nigeria
+
+Name: FSMiombo
+Family: power
+Coef: 2.759 0.465
+Authors: r-lidar, inc
+Reference: Unpublished
+Country: Zambia
+
+Name: NorthernCalifornia
+Family: power
+Coef: 1.18 0.822
+Authors: r-lidar, inc
+Reference: Unpublished
+Country: California

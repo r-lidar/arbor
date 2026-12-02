@@ -113,6 +113,14 @@ allometry_database_cpp <- function() {
     .Call(`_arbor_allometry_database_cpp`)
 }
 
+allometry_load_cpp <- function(path) {
+    invisible(.Call(`_arbor_allometry_load_cpp`, path))
+}
+
+allometry_clear_cpp <- function() {
+    invisible(.Call(`_arbor_allometry_clear_cpp`))
+}
+
 qsf_write_cpp <- function(x, dir, format, binary) {
     invisible(.Call(`_arbor_qsf_write_cpp`, x, dir, format, binary))
 }

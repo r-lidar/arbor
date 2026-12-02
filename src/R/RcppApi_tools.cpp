@@ -109,14 +109,14 @@ Rcpp::LogicalVector C_homogeneization(Rcpp::DataFrame df, double res, bool hybri
 
 Rcpp::DataFrame allometry(std::string name)
 {
-  auto model = AllometryDataBase::getAllometry(name);
+  auto model = arbor::allometry::Database::get(name);
 
   std::vector<double> dbh;
   std::vector<double> height;
 
   for (double h = 0.0; h <= 40.0; h += 0.5)
   {
-    double H = model->DBH_vs_H(h);
+    double H = model.DBH_vs_H(h);
 
     height.push_back(h);
     dbh.push_back(H);
@@ -130,7 +130,7 @@ Rcpp::DataFrame allometry(std::string name)
 
 Rcpp::DataFrame allometry_database_cpp()
 {
-  auto entries = AllometryDataBase::entries();
+  auto entries = arbor::allometry::Database::entries();
   R_xlen_t n = entries.size();
 
   Rcpp::CharacterVector model(n), authors(n), reference(n), country(n);
@@ -150,6 +150,16 @@ Rcpp::DataFrame allometry_database_cpp()
     Rcpp::Named("reference") = reference,
     Rcpp::Named("stringsAsFactors") = false
   );
+}
+
+void allometry_load_cpp(std::string path)
+{
+  arbor::allometry::Database::load(path);
+}
+
+void allometry_clear_cpp()
+{
+  arbor::allometry::Database::clear();
 }
 
 Rcpp::List fit_circloid_cpp(Rcpp::NumericMatrix x, Rcpp::NumericVector from, Rcpp::NumericVector to, double tolerance, int complexity)

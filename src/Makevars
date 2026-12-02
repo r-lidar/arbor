@@ -2,6 +2,7 @@
 PKG_CPPFLAGS = -DUSING_R -DNDEBUG \
   -I. \
   -I./utils \
+  -I./allometry \
   -I./pointcloud \
   -I./qsm \
   -I./qsf \
@@ -72,7 +73,8 @@ OBJECTS = \
   utils/anisotopy.o \
   utils/ransac.o \
   utils/smooth3d.o \
-  utils/allometry.o \
+  allometry/allometry.o \
+  allometry/allometry_io.o \
   utils/Polygon.o \
   qsm/QSMbuilder_dist2root.o \
   qsm/QSMbuilder_radius.o \

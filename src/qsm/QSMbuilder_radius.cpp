@@ -58,8 +58,8 @@ bool QSMbuilder::construct_radii(const PointCloud& tree, double tip_radius)
   H = std::max(L, H);
 
   // Estimation of an expected radius based on broad allometry
-  auto model = AllometryDataBase::getAllometry(params.qsm.allometry_name);
-  float D0 = model->DBH_vs_H(H);
+  auto model = arbor::allometry::Database::get(params.qsm.allometry_name);
+  float D0 = model.DBH_vs_H(H);
   D0 *= params.qsm.allometry_scale;
   float R0 = D0/2.0f;
 

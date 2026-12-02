@@ -21,6 +21,7 @@
 
 .onLoad <- function(libname, pkgname)
 {
+  load_allometries()
   arbor_parameters_default <<- default_arbor_params_cpp()
 
   #occ <- arbor_parameters_default

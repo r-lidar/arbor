@@ -124,6 +124,12 @@ Rcpp::DataFrame allometry(std::string name);
 //[[Rcpp::export(rng = false)]]
 Rcpp::DataFrame allometry_database_cpp();
 
+//[[Rcpp::export(rng = false)]]
+void allometry_load_cpp(std::string path);
+
+//[[Rcpp::export(rng = false)]]
+void allometry_clear_cpp();
+
 // ========================
 // QSF
 // ========================

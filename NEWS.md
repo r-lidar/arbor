@@ -3,6 +3,7 @@
 ### NEW FEATURES
 
 - New `read_tls()` replaces `lidR::readTLS()`. It reads LAZ files in parallel with `rlas >= 1.9.6` and sorts the points along a Morton curve.
+- New `allometry_register()` and `allometry_remove()` add user defined height-diameter models, used with the parameter `qsm$allometry_name`. Saved models are kept across package updates.
 
 ### ENHANCEMENTS
 
@@ -18,6 +19,7 @@
 ### C++ LIBRARY
 
 - Internal changes for ArborStudio
+- Allometric models are no longer hard coded. They are read from the database `inst/allometry/allometries.dcf`, shipped with the library, with `arbor::allometry::Database::load()`. Coefficients are those of the original publications (DBH in cm, H in m), while `H_vs_DBH()` and `DBH_vs_H()` always take and return meters, including `H_vs_DBH()` of Griese2025 that took a DBH in centimeters. `H_vs_DBH_cm()` and `DBH_cm_vs_H()` use centimeters.
 
 # v1.1.6
 
