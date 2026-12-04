@@ -75,6 +75,7 @@ OBJECTS = \
   utils/smooth3d.o \
   allometry/allometry.o \
   allometry/allometry_io.o \
+  allometry/allometry_fit.o \
   utils/Polygon.o \
   qsm/QSMbuilder_dist2root.o \
   qsm/QSMbuilder_radius.o \

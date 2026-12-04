@@ -19,6 +19,7 @@
 ### C++ LIBRARY
 
 - Internal changes for ArborStudio
+- New `arbor::allometry::fit_power()` fits a power law `y = a * DBH^b` (DBH in cm, e.g. the height or the volume of the trees against their DBH) by non-linear least squares, with its R², RMSE and number of trees.
 - Allometric models are no longer hard coded. They are read from the database `inst/allometry/allometries.dcf`, shipped with the library, with `arbor::allometry::Database::load()`. Coefficients are those of the original publications (DBH in cm, H in m), while `H_vs_DBH()` and `DBH_vs_H()` always take and return meters, including `H_vs_DBH()` of Griese2025 that took a DBH in centimeters. `H_vs_DBH_cm()` and `DBH_cm_vs_H()` use centimeters.
 
 # v1.1.6
