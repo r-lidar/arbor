@@ -2,7 +2,7 @@
 
 ### NEW FEATURES
 
-- New `read_tls()` replaces `lidR::readTLS()`. It reads LAZ files in parallel with `rlas >= 1.9.6` and sorts the points along a Morton curve.
+- New `read_tls()` replaces `lidR::readTLS()`. It reads LAZ files in parallel with `rlas >= 1.10.0` and sorts the points along a Morton curve. The sort is multithreaded.
 - New `allometry_register()` and `allometry_remove()` add user defined height-diameter models, used with the parameter `qsm$allometry_name`. Saved models are kept across package updates.
 
 ### ENHANCEMENTS
@@ -12,15 +12,9 @@
 
 ### COMMAND LINE TOOLS
 
-- `arbor segment` reads the point cloud with `read_tls()`: LAZ files are read in parallel with `rlas >= 1.9.6`.
+- `arbor segment` reads the point cloud with `read_tls()`: LAZ files are read in parallel with `rlas >= 1.10.0`.
 - `arbor segment`: `-bound` is renamed `-aoi`, the default `-buffer` is 10 m, `-cut` is now actually used, the AOI is reprojected to the CRS of the point cloud and follows `-center`, invalid values of `-buffer`, `-fraction` and `-set_epsg` are reported.
 - `arbor qsf`: QSM files and the `.qsf` manifest were written twice. The default output directory is now the input directory, as documented.
-
-### C++ LIBRARY
-
-- Internal changes for ArborStudio
-- New `arbor::allometry::fit_power()` fits a power law `y = a * DBH^b` (DBH in cm, e.g. the height or the volume of the trees against their DBH) by non-linear least squares, with its R², RMSE and number of trees.
-- Allometric models are no longer hard coded. They are read from the database `inst/allometry/allometries.dcf`, shipped with the library, with `arbor::allometry::Database::load()`. Coefficients are those of the original publications (DBH in cm, H in m), while `H_vs_DBH()` and `DBH_vs_H()` always take and return meters, including `H_vs_DBH()` of Griese2025 that took a DBH in centimeters. `H_vs_DBH_cm()` and `DBH_cm_vs_H()` use centimeters.
 
 # v1.1.6
 

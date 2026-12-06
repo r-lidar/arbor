@@ -195,6 +195,7 @@ public:
 private:
   void cleanup();
   void swap_points(size_t i, size_t j) override;
+  void reorder_points(const std::vector<uint32_t>& source) override;
 
   struct Vec3 { float x,y,z; };
   struct RGB { uint8_t r,g,b; };

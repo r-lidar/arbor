@@ -329,6 +329,44 @@ PointCloudDataFrame& PointCloudDataFrame::merge(const PointCloudDataFrame& other
   return *this;
 }
 
+void PointCloudDataFrame::reorder_points(const std::vector<uint32_t>& source)
+{
+  if (!owns_memory)
+  {
+    // Backed directly by an R data.frame: every column, as swap_points()
+    arbor::Counter counter("Reordering", generic_columns.size());
+    for (auto& gc : generic_columns)
+    {
+      switch (gc.type)
+      {
+      case REALSXP: spatial_sort_detail::gather(static_cast<double*>(gc.ptr), source); break;
+      case INTSXP:
+      case LGLSXP:  spatial_sort_detail::gather(static_cast<int*>(gc.ptr), source);    break;
+      default: break;
+      }
+      counter.tick();
+    }
+  }
+  else
+  {
+    size_t columns = 3;
+    visit_attributes([&](Attr flag, auto, auto, const char*) { if (has(flag)) columns++; });
+    arbor::Counter counter("Reordering", columns);
+
+    for (int d = 0; d < 3; ++d)
+    {
+      spatial_sort_detail::gather(coords[d], source);
+      counter.tick();
+    }
+    visit_attributes([&](Attr flag, auto member, auto, const char*)
+    {
+      if (!has(flag)) return;
+      spatial_sort_detail::gather(this->*member, source);
+      counter.tick();
+    });
+  }
+}
+
 void PointCloudDataFrame::swap_points(size_t i, size_t j)
 {
   if (!owns_memory)

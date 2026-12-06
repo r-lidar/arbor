@@ -12,6 +12,7 @@
 #include <random>
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <limits>
 
 #include "nanoflann.h"
@@ -77,6 +78,47 @@ inline std::array<uint8_t, 3> tree_color(int id)
   return rgb;
 }
 
+// Helpers of spatial_sort()
+namespace spatial_sort_detail
+{
+  // Sorts [first, last) in place, the two sides of each partition by two OpenMP tasks
+  template <typename It>
+  void parallel_sort(It first, It last, int depth)
+  {
+    using T = typename std::iterator_traits<It>::value_type;
+    const auto n = last - first;
+    if (n < 100000 || depth == 0)
+    {
+      std::sort(first, last);
+      return;
+    }
+
+    // Median of three: [first, mid1) < pivot, [mid1, mid2) == pivot, [mid2, last) > pivot
+    const T a = first[0], b = first[n / 2], c = last[-1];
+    const T pivot = std::max(std::min(a, b), std::min(std::max(a, b), c));
+    It mid1 = std::partition(first, last, [&pivot](const T& v) { return v < pivot; });
+    It mid2 = std::partition(mid1, last, [&pivot](const T& v) { return !(pivot < v); });
+
+    #pragma omp task firstprivate(first, mid1, depth)
+    parallel_sort(first, mid1, depth - 1);
+    parallel_sort(mid2, last, depth - 1);
+    #pragma omp taskwait
+  }
+
+  template <typename T>
+  void gather(T* values, const std::vector<uint32_t>& source)
+  {
+    const size_t n = source.size();
+    std::unique_ptr<T[]> moved(new T[n]);
+
+    #pragma omp parallel for
+    for (size_t j = 0; j < n; ++j)
+      moved[j] = values[source[j]];
+
+    std::copy(moved.get(), moved.get() + n, values);
+  }
+}
+
 // ============================================================================
 // DECLARATIONS (Interface)
 // ============================================================================
@@ -125,6 +167,9 @@ protected:
   // Needed for ScopedPartition
   virtual void swap_points(size_t i, size_t j) = 0;
 
+  // Needed for spatial_sort()
+  virtual void reorder_points(const std::vector<uint32_t>& source) = 0;
+
 public:
   enum class UserData : uint8_t
   {
@@ -163,7 +208,8 @@ public:
 
   // Reorders the points in place along a Morton (Z-order) curve so that points close in space are also close in
   // memory (cache locality, faster kd-tree build and knn). Every attribute follows its point. Deterministic: ties
-  // keep the original order. Temporary memory: 16 bytes per point. Not inside a ScopedPartition.
+  // keep the original order, whatever the number of threads. Temporary memory: 20 bytes per point at the peak (the
+  // keys), then 4 bytes per point and a copy of one attribute. Not inside a ScopedPartition.
   void spatial_sort();
 
   // Copies the attributes of keep that are present
@@ -335,9 +381,13 @@ void BasePointCloud<Derived>::spatial_sort()
   const size_t n = self.size();
   if (n < 2) return;
 
+  arbor::Task task("Spatial sort", {1, 3, 4});
+  task.step("Preparing the sort");
+
   // --- Bounding box ---
   double xmin = self.get_x(0), ymin = self.get_y(0), zmin = self.get_z(0);
   double xmax = xmin, ymax = ymin, zmax = zmin;
+  #pragma omp parallel for reduction(min:xmin, ymin, zmin) reduction(max:xmax, ymax, zmax)
   for (size_t i = 1; i < n; ++i)
   {
     xmin = std::min(xmin, self.get_x(i)); xmax = std::max(xmax, self.get_x(i));
@@ -364,6 +414,7 @@ void BasePointCloud<Derived>::spatial_sort()
 
   // order[j] = (key, index of the point that goes to position j)
   std::vector<std::pair<uint64_t, uint32_t>> order(n);
+  #pragma omp parallel for
   for (size_t i = 0; i < n; ++i)
   {
     const uint64_t ix = static_cast<uint64_t>((self.get_x(i) - xmin) * scale);
@@ -371,26 +422,24 @@ void BasePointCloud<Derived>::spatial_sort()
     const uint64_t iz = static_cast<uint64_t>((self.get_z(i) - zmin) * scale);
     order[i] = { spread(ix) | (spread(iy) << 1) | (spread(iz) << 2), static_cast<uint32_t>(i) };
   }
-  // Pairs compare by key then index: a total order, the same result on every platform
-  std::sort(order.begin(), order.end());
 
-  // --- Apply the permutation in place, cycle by cycle ---
-  // Position j must receive the point order[j].second. Following a cycle from `start`, each swap puts the right
-  // point at j and moves the point that was at `start` one step further along the cycle.
-  std::vector<bool> placed(n, false);
-  for (size_t start = 0; start < n; ++start)
-  {
-    if (placed[start]) continue;
-    size_t j = start;
-    while (true)
-    {
-      placed[j] = true;
-      const size_t source = order[j].second;
-      if (source == start) break;
-      swap_points(j, source);
-      j = source;
-    }
-  }
+  // --- Sort ---
+  // Pairs compare by key then index: a total order, the same result on every platform and with any number of threads
+  task.step("Sorting the points");
+  #pragma omp parallel
+  #pragma omp single nowait
+  spatial_sort_detail::parallel_sort(order.begin(), order.end(), 32);
+
+  // Only the indices are kept: the keys are freed before the attributes are rearranged
+  std::vector<uint32_t> source(n);
+  #pragma omp parallel for
+  for (size_t j = 0; j < n; ++j)
+    source[j] = order[j].second;
+  std::vector<std::pair<uint64_t, uint32_t>>().swap(order);
+
+  // --- Apply the permutation, one attribute at a time ---
+  task.step("Reordering the points");
+  reorder_points(source);
 
   kdtree.reset();
 }

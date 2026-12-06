@@ -146,6 +146,7 @@ private:
   void swap(PointCloudDataFrame& first, PointCloudDataFrame& second) noexcept;
   void safe_alloc(size_t n, Attr attrs);
   void swap_points(size_t i, size_t j) override;
+  void reorder_points(const std::vector<uint32_t>& source) override;
 
   // The table of the optional columns: calls f(flag, member pointer, default value, R column name) for each of
   // them. RGB is three columns sharing the same flag. Every operation that touches all the attributes (allocation,

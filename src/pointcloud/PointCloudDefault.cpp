@@ -224,6 +224,22 @@ PointCloudDefault& PointCloudDefault::merge(const PointCloudDefault& other, Attr
 // ------------------------------------------------------------
 // Swap (ScopedPartition, spatial_sort)
 // ------------------------------------------------------------
+void PointCloudDefault::reorder_points(const std::vector<uint32_t>& source)
+{
+  size_t columns = 1;
+  visit_attributes([&](Attr flag, auto, auto) { if (has(flag)) columns++; });
+  arbor::Counter counter("Reordering", columns);
+
+  spatial_sort_detail::gather(coords.data(), source);
+  counter.tick();
+  visit_attributes([&](Attr flag, auto member, auto)
+  {
+    if (!has(flag)) return;
+    spatial_sort_detail::gather((this->*member).data(), source);
+    counter.tick();
+  });
+}
+
 void PointCloudDefault::swap_points(size_t i, size_t j)
 {
   std::swap(coords[i], coords[j]);
