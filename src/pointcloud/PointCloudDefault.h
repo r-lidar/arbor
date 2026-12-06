@@ -236,6 +236,10 @@ private:
   std::vector<int> treeid;
 };
 
+// spatial_sort() is compiled once, in PointCloudDefault.cpp, with the OpenMP flags of arbor: multithreaded even when
+// the code that calls it is built without them (ArborStudio).
+extern template void BasePointCloud<PointCloudDefault>::spatial_sort();
+
 #endif
 
 #endif

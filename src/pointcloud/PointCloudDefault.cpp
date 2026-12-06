@@ -249,4 +249,6 @@ void PointCloudDefault::swap_points(size_t i, size_t j)
   });
 }
 
+template void BasePointCloud<PointCloudDefault>::spatial_sort();
+
 #endif

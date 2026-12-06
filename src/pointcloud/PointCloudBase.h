@@ -18,6 +18,7 @@
 #include "nanoflann.h"
 #include "Polygon.h"
 #include "PointCloudAttr.h"
+#include "progress.h"
 
 inline void hcl_to_rgb(float h, float c, float l, uint8_t* R, uint8_t* G, uint8_t* B)
 {
@@ -226,6 +227,8 @@ public:
   void flag_small_trees(double max_height);
   void flag_buffer(double buffer, const Derived* seeds = nullptr);
   void flag_buffer(const arbor::utils::Polygon& polygon, const Derived* seeds = nullptr);
+
+  void transfer_attributes(Derived& target, Attr attributes, double max_distance, int k = 1) const;
 
 private:
   struct Root { int treeid; double x, y; };
@@ -744,6 +747,111 @@ void BasePointCloud<Derived>::flag_buffer(double buffer, const Derived* seeds)
   flag_buffer(hull.shrink(-buffer), seeds);
 }
 
+template <typename Derived>
+void BasePointCloud<Derived>::transfer_attributes(Derived& target, Attr attributes, double max_distance, int k) const
+{
+  const Derived& self = static_cast<const Derived&>(*this);
+
+  constexpr Attr transferable = Attr::TreeID | Attr::Foliage | Attr::UserData | Attr::Classification | Attr::HAG;
+  if (any(attributes & ~transferable)) throw std::invalid_argument("Only treeID, foliage, UserData, Classification and hag can be transferred");
+  if (!self.has(attributes)) throw std::invalid_argument("The source point cloud lacks attributes to transfer: " + describe(attributes & ~self.attributes()));
+  if (!target.has(attributes)) throw std::invalid_argument("The target point cloud lacks attributes to transfer: " + describe(attributes & ~target.attributes()));
+  if (k < 1) throw std::invalid_argument("k must be >= 1");
+  if (self.size() == 0) throw std::invalid_argument("The source point cloud is empty");
+
+  const bool treeid         = any(attributes & Attr::TreeID);
+  const bool foliage        = any(attributes & Attr::Foliage);
+  const bool userdata       = any(attributes & Attr::UserData);
+  const bool classification = any(attributes & Attr::Classification);
+  const bool hag            = any(attributes & Attr::HAG);
+
+  // Labels of a point with no neighbor within max_distance: no tree, leaves, unclassified
+  constexpr int no_tree      = 0;
+  constexpr int leaves       = 1;
+  constexpr int unclassified = 1;
+  const int     low          = static_cast<int>(UserData::LOW);
+
+  const size_t       n          = target.size();
+  const unsigned int kk         = static_cast<unsigned int>(std::min<size_t>(k, self.size()));
+  const double       max_sqdist = max_distance * max_distance;
+
+  self.build_index(); // before the parallel region: knn() builds it on demand
+
+  arbor::Counter counter("Transfer attributes", n);
+
+  #pragma omp parallel
+  {
+    std::vector<unsigned int> idx;
+    std::vector<double> dist;
+    std::vector<unsigned int> order; // positions in idx, nearest first (knn() does not sort its results)
+    std::vector<unsigned int> near;  // the neighbors within max_distance, nearest first
+    double q[3];
+
+    // The most frequent value of get() among the near neighbors; ties go to the nearest (first seen)
+    auto vote = [&near](auto get) -> int
+    {
+      int best = get(near[0]);
+      size_t best_count = 0;
+      for (size_t a = 0; a < near.size(); ++a)
+      {
+        const int value = get(near[a]);
+        size_t count = 0;
+        for (size_t b = 0; b < near.size(); ++b) count += (get(near[b]) == value) ? 1 : 0;
+        if (count > best_count) { best = value; best_count = count; }
+      }
+      return best;
+    };
+
+    #pragma omp for schedule(static)
+    for (size_t i = 0; i < n; ++i)
+    {
+      if (counter.cancelled()) continue;
+      counter.tick_at(i);
+
+      target.get_point(i, q);
+      self.knn(q, kk, idx, dist);
+
+      order.resize(kk);
+      for (unsigned int j = 0; j < kk; ++j) order[j] = j;
+      std::sort(order.begin(), order.end(), [&dist](unsigned int a, unsigned int b) { return dist[a] < dist[b]; });
+
+      near.clear();
+      for (unsigned int j : order) if (dist[j] <= max_sqdist) near.push_back(idx[j]);
+
+      if (near.empty())
+      {
+        if (treeid)         target.set_treeid(i, no_tree);
+        if (foliage)        target.set_foliage(i, leaves);
+        if (userdata)       target.set_userdata(i, low);
+        if (classification) target.set_classification(i, unclassified);
+      }
+      else
+      {
+        if (treeid || userdata)
+        {
+          // UserData of the nearest neighbor of the winning tree, so that the flag matches the tree
+          const int tree = vote([&self](unsigned int j) { return self.has_treeid() ? self.get_treeid(j) : 0; });
+          unsigned int j = near[0];
+          if (self.has_treeid()) for (unsigned int m : near) if (self.get_treeid(m) == tree) { j = m; break; }
+          if (treeid)   target.set_treeid(i, tree);
+          if (userdata) target.set_userdata(i, self.get_userdata(j));
+        }
+        if (foliage)        target.set_foliage(i, vote([&self](unsigned int j) { return self.get_foliage(j); }));
+        if (classification) target.set_classification(i, vote([&self](unsigned int j) { return self.get_classification(j); }));
+      }
+
+      if (hag)
+      {
+        const unsigned int nearest = idx[order[0]];
+        const double ground = self.get_z(nearest) - self.get_hag(nearest);
+        target.set_hag(i, q[2] - ground);
+      }
+    }
+  }
+
+  counter.throw_if_cancelled();
+}
+
 // ============================================================================
 // ScopedPartition
 // ============================================================================
@@ -822,9 +930,7 @@ public:
   ScopedPartition(const ScopedPartition&) = delete;
   ScopedPartition& operator=(const ScopedPartition&) = delete;
 
-  // Number of points kept (size() of the point cloud within the scope)
-  size_t kept() const { return n_kept; }
-  // Number of points, kept and hidden (size() of the point cloud outside the scope)
+  size_t kept()  const { return n_kept; }
   size_t total() const { return n_total; }
 
 private:
