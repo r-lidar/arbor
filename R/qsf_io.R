@@ -175,16 +175,9 @@ qsf_write = function(qsf, path, format = c("qsm", "obj"), binary = TRUE, archive
 
 #' Read a QSF File
 #'
-#' Reads a \code{.qsf} manifest file produced by \link{qsf_write} (whenever
+#' Reads a \code{.qsf} file produced by \link{qsf_write} (whenever
 #' \code{"qsm"} is among the requested \code{format}s) and reconstructs the
 #' Quantitative Structural Forest (QSF) it describes.
-#'
-#' A \code{.qsf} file is a lightweight, standalone manifest that indexes a
-#' collection of \code{.qsm} files by relative path - conceptually similar to
-#' a virtual raster mosaic (VRT). Currently only "virtual" manifests are
-#' supported: the manifest itself holds no tree data, only relative
-#' references to the \code{.qsm} files sitting next to it, which are read in
-#' turn.
 #'
 #' @param path A string giving the path to the \code{.qsf} manifest file.
 #'

@@ -29,26 +29,38 @@
  *  QSF is a small, standalone, text-only manifest format that indexes a
  *  collection of .qsm files - conceptually similar to a GDAL VRT mosaic.
  *
- *  Two kinds are planned:
- *    - VIRTUAL  (implemented): the manifest only stores relative paths (and
- *      lightweight metadata such as id/name/bounding box) to external .qsm
- *      files sitting next to it. No tree data is duplicated.
- *    - EMBEDDED (reserved, not yet implemented): a future variant that will
- *      inline the full QSM data in the manifest itself, making it a fully
- *      self-contained "CSF" file. QSFreader already dispatches on KIND so
- *      this can be added later without breaking the format.
+ *  The manifest only stores relative paths (and lightweight metadata such
+ *  as id/name/bounding box) to the .qsm files. No tree data is duplicated.
+ *
+ *  A .qsf file is either:
+ *    - a text manifest, with the .qsm files in a sibling 'qsm/' directory, or
+ *    - an archive: a regular ZIP file with a .qsf extension that bundles
+ *        mimetype        uncompressed first entry: "application/x-qsf+zip"
+ *        index.qsf       the manifest
+ *        qsm/<name>.qsm  the .qsm files referenced by the manifest
+ *      Once extracted with any zip tool, 'index.qsf' is a regular manifest.
+ *  The two are told apart by content (ZIP signature), not by extension.
+ *
+ *  Archives are read and written with miniz (#include "miniz/miniz.h"), so
+ *  miniz.c must be compiled and linked along with libqsf.cpp.
+ *
+ *  libqsf never reads nor writes QSM data: the caller does it with its own
+ *  .qsm reader/writer (e.g. libqsm), at the paths libqsf provides.
  *
  *  Write usage
  *
- *   libqsf::QSFwriter w("forest.qsf");
+ *   libqsf::QSFwriter w("forest.qsf", true);           // true: zip archive
  *   w.set_software("Arbor");
- *   w.add_entry({"qsm/tree_1.qsm", 1, "tree_1", true, xmin,ymin,zmin,xmax,ymax,zmax});
- *   w.write();
+ *   std::string f = w.qsm_path("tree_1.qsm");           // where to write the .qsm
+ *   write_my_qsm(f);
+ *   w.add_entry({w.relative_path(f), 1, "tree_1", true, xmin,ymin,zmin,xmax,ymax,zmax});
+ *   w.write();                                          // manifest, then zip
  *
  *  Read usage
  *
- *   libqsf::QSFreader r("forest.qsf");
- *   for (const auto& e : r.entries()) { ... e.path, e.id, e.name ... }
+ *   libqsf::QSFreader r("forest.qsf");                  // manifest or archive
+ *   for (int i = 0; i < r.entry_count(); ++i)
+ *     read_my_qsm(r.entry_path(i));                     // valid while 'r' exists
  *
  */
 
@@ -60,7 +72,7 @@
 #include <vector>
 
 #define LIBQSF_VERSION_MAJOR 1
-#define LIBQSF_VERSION_MINOR 0
+#define LIBQSF_VERSION_MINOR 1
 
 #define LIBQSF_STRINGIFY2(x) #x
 #define LIBQSF_STRINGIFY(x) LIBQSF_STRINGIFY2(x)
@@ -70,21 +82,6 @@ LIBQSF_STRINGIFY(LIBQSF_VERSION_MAJOR) "." \
 LIBQSF_STRINGIFY(LIBQSF_VERSION_MINOR)
 
 namespace libqsf {
-
-// ---------------------------------------------------------------------------
-// Kind of manifest
-// ---------------------------------------------------------------------------
-
-enum class QSFKind : uint8_t
-{
-  VIRTUAL  = 0,  // relative references to external .qsm files (implemented)
-  EMBEDDED = 1   // full data inlined in the manifest (reserved, not yet implemented)
-};
-
-const char* kind_name(QSFKind k) noexcept;
-
-// Throws std::runtime_error if 's' is not a recognized kind token.
-QSFKind parse_kind(const std::string& s);
 
 // ---------------------------------------------------------------------------
 // One indexed QSM
@@ -111,11 +108,13 @@ struct QSFheader
 {
   uint8_t     version_major = LIBQSF_VERSION_MAJOR;
   uint8_t     version_minor = LIBQSF_VERSION_MINOR;
-  QSFKind     kind          = QSFKind::VIRTUAL;
   std::string software;
   std::string created;
   std::string crs;
 };
+
+// True if 'filename' is a QSF archive (a ZIP file) rather than a text manifest.
+bool is_archive(const std::string& filename);
 
 // ---------------------------------------------------------------------------
 // QSFwriter
@@ -124,11 +123,16 @@ struct QSFheader
 class QSFwriter
 {
 public:
-  explicit QSFwriter(const std::string& filename);
+  explicit QSFwriter(const std::string& filename, bool archive = false);
+  ~QSFwriter();
+  QSFwriter(const QSFwriter&) = delete;
+  QSFwriter& operator=(const QSFwriter&) = delete;
+
+  std::string qsm_path(const std::string& qsm_filename) const;
+  std::string relative_path(const std::string& path) const;
 
   void set_version_major(uint8_t v) noexcept             { header.version_major = v; }
   void set_version_minor(uint8_t v) noexcept             { header.version_minor = v; }
-  void set_kind          (QSFKind k) noexcept            { header.kind     = k;  }
   void set_software      (const std::string& s) noexcept { header.software = s;  }
   void set_crs           (const std::string& c) noexcept { header.crs      = c;  }
   void add_entry(const QSFEntry& e) { entries_.push_back(e); }
@@ -136,7 +140,12 @@ public:
   void write() const;
 
 private:
+  void write_manifest(const std::string& filename) const;
+  void write_archive() const;
+
   std::string filename_;
+  bool archive_;
+  std::string root_;     // directory that holds the manifest and 'qsm/' (temporary for an archive)
   QSFheader header;
   std::vector<QSFEntry> entries_;
 };
@@ -149,10 +158,13 @@ class QSFreader
 {
 public:
   explicit QSFreader(const std::string& filename);
+  ~QSFreader();
+  QSFreader(const QSFreader&) = delete;
+  QSFreader& operator=(const QSFreader&) = delete;
 
+  bool               is_archive()        const noexcept { return !tmpdir_.empty();     }
   uint8_t            get_version_major() const noexcept { return header.version_major; }
   uint8_t            get_version_minor() const noexcept { return header.version_minor; }
-  QSFKind            get_kind()          const noexcept { return header.kind;          }
   const std::string& get_software()      const noexcept { return header.software;      }
   const std::string& get_created()       const noexcept { return header.created;       }
   const std::string& get_crs()           const noexcept { return header.crs;           }
@@ -161,10 +173,15 @@ public:
   const QSFEntry&    entry(int i)        const          { return entries_.at(static_cast<std::size_t>(i)); }
   const std::vector<QSFEntry>& entries() const noexcept { return entries_; }
 
+  std::string        entry_path(int i)   const;
+
 private:
-  void parse();
+  void parse(const std::string& manifest);
+  void extract();
 
   std::string filename_;
+  std::string root_;     // directory the entry paths are relative to
+  std::string tmpdir_;   // extraction directory of an archive, empty for a manifest
   QSFheader header;
   std::vector<QSFEntry> entries_;
 };

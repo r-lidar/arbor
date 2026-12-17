@@ -13,17 +13,9 @@ qsf_read(path)
 A \code{qsf} object, i.e. a list of \code{qsm} objects.
 }
 \description{
-Reads a \code{.qsf} manifest file produced by \link{qsf_write} (whenever
+Reads a \code{.qsf} file produced by \link{qsf_write} (whenever
 \code{"qsm"} is among the requested \code{format}s) and reconstructs the
 Quantitative Structural Forest (QSF) it describes.
-}
-\details{
-A \code{.qsf} file is a lightweight, standalone manifest that indexes a
-collection of \code{.qsm} files by relative path - conceptually similar to
-a virtual raster mosaic (VRT). Currently only "virtual" manifests are
-supported: the manifest itself holds no tree data, only relative
-references to the \code{.qsm} files sitting next to it, which are read in
-turn.
 }
 \examples{
 f <- system.file("extdata", "oak-plantation.qsf", package="arbor")

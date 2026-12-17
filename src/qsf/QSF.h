@@ -33,57 +33,17 @@ class QSF
 public:
   QSF() = default;
   void add_qsm(const QSM& q);
-
-  // Writes every QSM held by this QSF.
-  //
-  // - If 'path' is (or would be) a directory, one file per QSM is written
-  //   to 'path/format/<name-or-id>.<format>' (legacy behaviour).
-  // - If 'path' names a file whose extension matches 'format', e.g.
-  //   write("trees.obj", "obj"), write("trees.ply", "ply") or
-  //   write("trees.stl", "stl"), all QSMs are written into that single
-  //   combined file instead. Combined single-file output is only supported
-  //   for the 'obj', 'ply' and 'stl' formats. How well each QSM stays
-  //   identifiable inside that combined file depends on what the format
-  //   itself can express:
-  //     - OBJ:          each QSM becomes its own named 'o' object. Fully
-  //                      supported and preserved by essentially all OBJ
-  //                      readers (e.g. Blender).
-  //     - PLY:          all QSMs share one vertex/face list, but every face
-  //                      carries a 'qsm_id' property and the header records
-  //                      one comment per QSM (id + name), so QSMs can be
-  //                      recovered by filtering on that property. Generic
-  //                      PLY viewers will show a single unnamed mesh.
-  //     - STL (ASCII):  each QSM is written as its own
-  //                      'solid <name> ... endsolid <name>' block. This is
-  //                      only a de facto convention, not part of the STL
-  //                      standard: many tools import multiple solids as
-  //                      separate named objects, but some only read the
-  //                      first block or silently merge all of them, so
-  //                      verify with the target software before relying on
-  //                      it.
-  //     - STL (binary): the binary format has no concept of an object name
-  //                      or grouping at all - it is a flat, unlabelled
-  //                      triangle list. All QSMs are therefore merged into
-  //                      a single anonymous mesh with no way to recover
-  //                      which triangle belongs to which tree. Use ASCII
-  //                      STL, OBJ, or PLY instead if that distinction
-  //                      matters.
-  //
   void write(const std::string& path, const std::string& format, bool binary = true, bool archive = true) const;
   static QSF read(const std::string& path);
-  static bool is_archive(const std::string& path);
 
   const std::unordered_map<int, QSM>& get_qsm_map() const { return qsm_; }
 
 private:
   std::unordered_map<int, QSM> qsm_;
 
-  static QSF read_archive(const std::string& path);
   void write_obj(const std::filesystem::path& file) const;
   void write_ply(const std::filesystem::path& file, bool binary) const;
   void write_stl(const std::filesystem::path& file, bool binary) const;
-  void write_manifest(const std::filesystem::path& manifest_path, bool binary) const;
-  void write_archive(const std::filesystem::path& archive_path, bool binary) const;
   void write_qsf(const std::filesystem::path& qsm_dir, const std::unordered_map<int, std::filesystem::path>& written_files) const;
 };
 

@@ -20,13 +20,10 @@
 
 #include "QSF.h"
 #include "libqsf.h"
-#include "miniz/miniz.h"
 
 #include <string>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
-#include <iterator>
 #include <iomanip>
 #include <stdexcept>
 #include <cctype>
@@ -37,8 +34,6 @@
 #include <cmath>
 #include <limits>
 #include <algorithm>
-#include <random>
-#include <chrono>
 
 namespace fs = std::filesystem;
 
@@ -119,11 +114,32 @@ void QSF::write(const std::string& path, const std::string& format, bool binary,
     if (!parent_dir.empty() && !fs::exists(parent_dir))
       fs::create_directories(parent_dir);
 
-    if (archive)
-      write_archive(manifest_path, binary);
-    else
-      write_manifest(manifest_path, binary);
+    // libqsf decides where the .qsm files go: a sibling 'qsm' subfolder for a
+    // manifest, a staging directory zipped by writer.write() for an archive.
+    libqsf::QSFwriter writer(manifest_path.string(), archive);
+    writer.set_software("Arbor");
 
+    for (const auto& [key, qsm] : qsm_)
+    {
+      std::string filename = (qsm.name.empty() ? std::to_string(qsm.id) : qsm.name) + ".qsm";
+      std::string file = writer.qsm_path(filename);
+      qsm.write(file, binary);
+      
+      libqsf::QSFEntry entry;
+      entry.path = writer.relative_path(file);
+      entry.id   = qsm.id;
+      entry.name = qsm.name;
+      if (!qsm.nodes().empty())
+      {
+        const auto& bb = qsm.bbox();
+        entry.has_bbox = true;
+        entry.xmin = bb[0]; entry.ymin = bb[1]; entry.zmin = bb[2];
+        entry.xmax = bb[3]; entry.ymax = bb[4]; entry.zmax = bb[5];
+      }
+      writer.add_entry(entry);
+    }
+
+    writer.write();
     return;
   }
 
@@ -168,31 +184,6 @@ void QSF::write(const std::string& path, const std::string& format, bool binary,
     fs::path manifest_file = manifest_dir / (manifest_name + ".qsf");
     write_qsf(manifest_file, written_files);
   }
-}
-
-void QSF::write_manifest(const fs::path& manifest_path, bool binary) const
-{
-  // QSM files are placed in a 'qsm' subfolder relative to the manifest location
-  fs::path parent_dir = manifest_path.parent_path();
-  fs::path qsm_dir = (parent_dir.empty() ? fs::path(".") : parent_dir) / "qsm";
-  if (!fs::exists(qsm_dir))
-    fs::create_directories(qsm_dir);
-
-  std::unordered_map<int, fs::path> written_files;
-  for (const auto& [key, qsm] : qsm_)
-  {
-    fs::path filename;
-    if (qsm.name.empty())
-      filename = qsm_dir / (std::to_string(qsm.id) + ".qsm");
-    else
-      filename = qsm_dir / (qsm.name + ".qsm");
-
-    qsm.write(filename.string(), binary);
-    written_files[key] = filename;
-  }
-
-  // Write the manifest at the specified .qsf path
-  write_qsf(manifest_path, written_files);
 }
 
 void QSF::write_obj(const fs::path& file) const
@@ -499,7 +490,6 @@ void QSF::write_qsf(const fs::path& manifest_file, const std::unordered_map<int,
 
   libqsf::QSFwriter writer(manifest_file.string());
   writer.set_software("Arbor");
-  writer.set_kind(libqsf::QSFKind::VIRTUAL);
 
   for (const auto& [key, qsm] : qsm_)
   {
@@ -507,264 +497,20 @@ void QSF::write_qsf(const fs::path& manifest_file, const std::unordered_map<int,
     if (it == written_files.end()) continue; // should not happen
 
     libqsf::QSFEntry entry;
-    entry.path = fs::relative(it->second, rel_base).string();
-    entry.id   = qsm.id;
-    entry.name = qsm.name;
-
-    if (!qsm.nodes().empty())
-    {
-      const auto& bb = qsm.bbox();
-      entry.has_bbox = true;
-      entry.xmin = bb[0]; entry.ymin = bb[1]; entry.zmin = bb[2];
-      entry.xmax = bb[3]; entry.ymax = bb[4]; entry.zmax = bb[5];
-    }
-
-    writer.add_entry(entry);
+      entry.path = fs::relative(it->second, rel_base).string();
+      entry.id   = qsm.id;
+      entry.name = qsm.name;
+      if (!qsm.nodes().empty())
+      {
+        const auto& bb = qsm.bbox();
+        entry.has_bbox = true;
+        entry.xmin = bb[0]; entry.ymin = bb[1]; entry.zmin = bb[2];
+        entry.xmax = bb[3]; entry.ymax = bb[4]; entry.zmax = bb[5];
+      }
+      writer.add_entry(entry);
   }
 
   writer.write();
-}
-
-// ---------------------------------------------------------------------------
-// QSF archive
-//
-// An archived .qsf is a plain ZIP file with a custom extension. It holds the
-// exact same layout a manifest-based write produces, so it can be unzipped
-// and used as is:
-//
-//   mimetype     uncompressed first entry: "application/x-qsf+zip"
-//   index.qsf    the manifest (always this name, at the root)
-//   qsm/*.qsm    the QSM files referenced by the manifest
-//
-// Writing produces that layout in a temporary directory with the regular
-// manifest writer and zips it. Reading unzips into a temporary directory and
-// reads 'index.qsf' with the regular manifest reader.
-// ---------------------------------------------------------------------------
-
-static const char* QSF_ARCHIVE_MIMETYPE = "application/x-qsf+zip";
-static const char* QSF_ARCHIVE_MANIFEST = "index.qsf";
-
-namespace {
-
-// Temporary directory removed on scope exit, including when an exception is thrown.
-struct TempDir
-{
-  fs::path path;
-
-  TempDir()
-  {
-    std::random_device rd;
-    std::mt19937_64 gen(rd() ^ static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
-    fs::path base = fs::temp_directory_path();
-
-    for (int attempt = 0; attempt < 100; ++attempt)
-    {
-      std::ostringstream name;
-      name << "arbor-qsf-" << std::hex << gen();
-      fs::path candidate = base / name.str();
-      if (fs::create_directory(candidate)) { path = candidate; return; }
-    }
-
-    throw std::runtime_error("QSF: cannot create a temporary directory in " + base.string());
-  }
-
-  ~TempDir()
-  {
-    std::error_code ec;
-    fs::remove_all(path, ec);
-  }
-
-  TempDir(const TempDir&) = delete;
-  TempDir& operator=(const TempDir&) = delete;
-};
-
-// miniz I/O goes through std::fstream rather than miniz's own fopen() so
-// that non-ASCII paths work on Windows (fs::path handles the conversion).
-size_t zip_write_callback(void* opaque, mz_uint64 ofs, const void* buf, size_t n)
-{
-  auto* out = static_cast<std::fstream*>(opaque);
-  out->seekp(static_cast<std::streamoff>(ofs));
-  out->write(static_cast<const char*>(buf), static_cast<std::streamsize>(n));
-  return out->good() ? n : 0;
-}
-
-size_t zip_read_callback(void* opaque, mz_uint64 ofs, void* buf, size_t n)
-{
-  auto* in = static_cast<std::ifstream*>(opaque);
-  in->clear();
-  in->seekg(static_cast<std::streamoff>(ofs));
-  in->read(static_cast<char*>(buf), static_cast<std::streamsize>(n));
-  return static_cast<size_t>(in->gcount());
-}
-
-size_t file_write_callback(void* opaque, mz_uint64 /*ofs*/, const void* buf, size_t n)
-{
-  // miniz extracts an entry sequentially, so offsets can be ignored.
-  auto* out = static_cast<std::ofstream*>(opaque);
-  out->write(static_cast<const char*>(buf), static_cast<std::streamsize>(n));
-  return out->good() ? n : 0;
-}
-
-std::string zip_error(mz_zip_archive& zip)
-{
-  return mz_zip_get_error_string(mz_zip_get_last_error(&zip));
-}
-
-std::vector<char> read_file(const fs::path& file)
-{
-  std::ifstream in(file, std::ios::binary);
-  if (!in.is_open()) throw std::runtime_error("QSF: cannot open " + file.string());
-  return std::vector<char>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-// Entry names come from the archive, so refuse anything that could escape
-// the extraction directory (absolute paths, '..', drive letters).
-bool is_safe_entry_name(const std::string& name)
-{
-  if (name.empty() || name.front() == '/' || name.front() == '\\') return false;
-  if (name.find(':') != std::string::npos) return false;
-
-  fs::path p(name);
-  for (const auto& part : p)
-    if (part == "..") return false;
-
-  return true;
-}
-
-} // anonymous namespace
-
-bool QSF::is_archive(const std::string& path)
-{
-  std::ifstream in(fs::path(path), std::ios::binary);
-  if (!in.is_open()) return false;
-
-  char magic[4] = {0, 0, 0, 0};
-  in.read(magic, 4);
-  return in.gcount() == 4 && magic[0] == 'P' && magic[1] == 'K' && magic[2] == '\x03' && magic[3] == '\x04';
-}
-
-void QSF::write_archive(const fs::path& archive_path, bool binary) const
-{
-  // 1. Build the regular manifest + qsm/ layout in a temporary directory
-  TempDir tmp;
-  fs::path manifest = tmp.path / QSF_ARCHIVE_MANIFEST;
-  write_manifest(manifest, binary);
-
-  // Sorted list of the qsm files, for a reproducible archive
-  std::vector<fs::path> qsm_files;
-  fs::path qsm_dir = tmp.path / "qsm";
-  if (fs::exists(qsm_dir))
-    for (const auto& entry : fs::directory_iterator(qsm_dir))
-      if (entry.is_regular_file()) qsm_files.push_back(entry.path());
-  std::sort(qsm_files.begin(), qsm_files.end());
-
-  // 2. Zip it
-  std::fstream out(archive_path, std::ios::in | std::ios::out | std::ios::binary | std::ios::trunc);
-  if (!out.is_open()) throw std::runtime_error("QSF::write: cannot open " + archive_path.string() + " for writing");
-
-  mz_zip_archive zip;
-  mz_zip_zero_struct(&zip);
-  zip.m_pWrite = zip_write_callback;
-  zip.m_pIO_opaque = &out;
-
-  // zip64 is always on so that very large forests (> 65535 trees or > 4 GB) never fail
-  if (!mz_zip_writer_init_v2(&zip, 0, MZ_ZIP_FLAG_WRITE_ZIP64))
-    throw std::runtime_error("QSF::write: cannot initialize archive: " + zip_error(zip));
-
-  try
-  {
-    auto add = [&](const std::string& name, const void* data, size_t size, mz_uint level)
-    {
-      if (!mz_zip_writer_add_mem(&zip, name.c_str(), data, size, level))
-        throw std::runtime_error("QSF::write: cannot add '" + name + "' to archive: " + zip_error(zip));
-    };
-
-    add("mimetype", QSF_ARCHIVE_MIMETYPE, std::strlen(QSF_ARCHIVE_MIMETYPE), MZ_NO_COMPRESSION);
-
-    std::vector<char> buf = read_file(manifest);
-    add(QSF_ARCHIVE_MANIFEST, buf.data(), buf.size(), MZ_DEFAULT_LEVEL);
-
-    for (const auto& file : qsm_files)
-    {
-      buf = read_file(file);
-      std::string name = fs::relative(file, tmp.path).generic_string();
-      add(name, buf.data(), buf.size(), MZ_DEFAULT_LEVEL);
-    }
-
-    if (!mz_zip_writer_finalize_archive(&zip))
-      throw std::runtime_error("QSF::write: cannot finalize archive: " + zip_error(zip));
-  }
-  catch (...)
-  {
-    mz_zip_writer_end(&zip);
-    out.close();
-    std::error_code ec;
-    fs::remove(archive_path, ec);
-    throw;
-  }
-
-  mz_zip_writer_end(&zip);
-}
-
-QSF QSF::read_archive(const std::string& path)
-{
-  fs::path archive_path(path);
-
-  std::ifstream in(archive_path, std::ios::binary | std::ios::ate);
-  if (!in.is_open()) throw std::runtime_error("QSF::read: cannot open " + path);
-  mz_uint64 size = static_cast<mz_uint64>(in.tellg());
-
-  mz_zip_archive zip;
-  mz_zip_zero_struct(&zip);
-  zip.m_pRead = zip_read_callback;
-  zip.m_pIO_opaque = &in;
-
-  if (!mz_zip_reader_init(&zip, size, 0))
-    throw std::runtime_error("QSF::read: " + path + " is not a valid QSF archive: " + zip_error(zip));
-
-  TempDir tmp;
-  bool has_manifest = false;
-
-  try
-  {
-    mz_uint n = mz_zip_reader_get_num_files(&zip);
-    for (mz_uint i = 0; i < n; ++i)
-    {
-      mz_zip_archive_file_stat st;
-      if (!mz_zip_reader_file_stat(&zip, i, &st))
-        throw std::runtime_error("QSF::read: corrupted archive " + path + ": " + zip_error(zip));
-
-      std::string name = st.m_filename;
-      if (st.m_is_directory || name == "mimetype") continue;
-
-      if (!is_safe_entry_name(name))
-        throw std::runtime_error("QSF::read: invalid entry name '" + name + "' in archive " + path);
-
-      if (name == QSF_ARCHIVE_MANIFEST) has_manifest = true;
-
-      fs::path target = tmp.path / fs::path(name);
-      fs::create_directories(target.parent_path());
-
-      std::ofstream out(target, std::ios::binary);
-      if (!out.is_open())
-        throw std::runtime_error("QSF::read: cannot extract '" + name + "' from archive " + path);
-
-      if (!mz_zip_reader_extract_to_callback(&zip, i, file_write_callback, &out, 0))
-        throw std::runtime_error("QSF::read: cannot extract '" + name + "' from archive " + path + ": " + zip_error(zip));
-    }
-  }
-  catch (...)
-  {
-    mz_zip_reader_end(&zip);
-    throw;
-  }
-
-  mz_zip_reader_end(&zip);
-
-  if (!has_manifest)
-    throw std::runtime_error(std::string("QSF::read: archive ") + path + " has no '" + QSF_ARCHIVE_MANIFEST + "' manifest");
-
-  return read((tmp.path / QSF_ARCHIVE_MANIFEST).string());
 }
 
 QSF QSF::read(const std::string& path)
@@ -774,53 +520,30 @@ QSF QSF::read(const std::string& path)
   if (!fs::exists(manifest_file))
     throw std::runtime_error("QSF::read: file not found: " + path);
 
-  // A .qsf is either a text manifest or a ZIP archive bundling a manifest
-  // and its .qsm files. Tell them apart by content, not by extension.
-  if (is_archive(path))
-    return read_archive(path);
-
   libqsf::QSFreader reader(manifest_file.string());
 
-  // KIND dispatch. libqsf::QSFreader already refuses to parse an EMBEDDED
-  // manifest's entries, but the check is repeated here (defensively, and to
-  // keep the branch structure explicit and easy to extend once an EMBEDDED
-  // reader is implemented).
   QSF result;
 
-  if (reader.get_kind() == libqsf::QSFKind::VIRTUAL)
+  // The reader resolves the entry paths, inside its extraction directory
+  // for an archive, so 'reader' must stay alive while the files are read.
+  for (int i = 0; i < reader.entry_count(); ++i)
   {
-    fs::path manifest_dir = manifest_file.parent_path();
+    const libqsf::QSFEntry& entry = reader.entry(i);
+    fs::path qsm_file = reader.entry_path(i);
 
-    for (const auto& entry : reader.entries())
-    {
-      fs::path qsm_file = manifest_dir / entry.path;
+    if (!fs::exists(qsm_file))
+      throw std::runtime_error("QSF::read: referenced .qsm file not found: " + qsm_file.string() + " (from manifest " + path + ")");
 
-      if (!fs::exists(qsm_file))
-        throw std::runtime_error("QSF::read: referenced .qsm file not found: " + qsm_file.string() + " (from manifest " + path + ")");
+    QSM qsm;
+    qsm.read(qsm_file.string());
 
-      QSM qsm;
-      qsm.read(qsm_file.string());
+    // The manifest's id/name take precedence over whatever the .qsm file
+    // itself stores, since the manifest is the authoritative index.
+    qsm.id = entry.id;
+    if (!entry.name.empty())
+      qsm.name = entry.name;
 
-      // The manifest's id/name take precedence over whatever the .qsm file
-      // itself stores, since the manifest is the authoritative index.
-      qsm.id = entry.id;
-      if (!entry.name.empty())
-        qsm.name = entry.name;
-
-      result.add_qsm(qsm);
-    }
-  }
-  else if (reader.get_kind() == libqsf::QSFKind::EMBEDDED)
-  {
-    // Reserved for a future fully self-contained QSF variant. libqsf already
-    // throws while parsing an EMBEDDED manifest's body, so this branch is
-    // effectively unreachable today; it is kept to make the intended
-    // extension point explicit.
-    throw std::runtime_error("QSF::read: KIND EMBEDDED is not yet supported.");
-  }
-  else
-  {
-    throw std::runtime_error("QSF::read: unsupported manifest KIND.");
+    result.add_qsm(qsm);
   }
 
   return result;
