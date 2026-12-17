@@ -165,10 +165,10 @@ Rcpp::List qsm_mesh_cpp(Rcpp::DataFrame df, int resolution)
 }
 
 
-void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary)
+void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary, bool archive)
 {
   QSF qsf = as_qsf(x);
-  qsf.write(dir, format, binary);
+  qsf.write(dir, format, binary, archive);
 }
 
 Rcpp::List qsf_read_cpp(std::string filename)

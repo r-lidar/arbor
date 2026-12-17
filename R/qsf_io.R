@@ -92,14 +92,16 @@
 #' @param binary Logical. Indicates whether to output binary or ASCII where supported.
 #'   Defaults to \code{TRUE}. For \code{stl} in particular this also controls whether
 #'   trees stay distinguishable in single-file mode - see Details.
+#' @param archive Logical. Only used for \code{.qsf} format. If \code{FALSE}
+#'   \code{path} is a manifest and the \code{.qsm} files are written in a sibling
+#'   \code{qsm/} directory. If \code{TRUE} (default) the manifest and the \code{.qsm} files are bundled
+#'   into the single file \code{path}.
 #'
 #' @return Returns \code{TRUE} invisibly upon completion.
 #' @seealso \link{qsf_read}
 #' @examples
 #' \dontrun{
-#' # Single-file mode: maybe the simplest use case. Writes forest.qsf file that references 
-#' # the .qsm files in the subdirectory "qsm/". In this case it does produces numerous
-#' # files because .qsf file format only contains metadata.
+#' # Single-file mode: maybe the simplest use case. Writes forest.qsf.
 #' qsf_write(qsf, "forest.qsf")
 #' 
 #' # Directory mode: one file per tree.
@@ -122,7 +124,7 @@
 #'
 #' @export
 #' @md
-qsf_write = function(qsf, path, format = c("qsm", "obj"), binary = TRUE)
+qsf_write = function(qsf, path, format = c("qsm", "obj"), binary = TRUE, archive = TRUE)
 {
   path = normalizePath(path, mustWork = FALSE)
   ext = tools::file_ext(path)
@@ -147,7 +149,7 @@ qsf_write = function(qsf, path, format = c("qsm", "obj"), binary = TRUE)
            call. = FALSE)
     }
 
-    qsf_write_cpp(qsf, path, ext_clean, binary)
+    qsf_write_cpp(qsf, path, ext_clean, binary, archive)
     return(invisible(TRUE))
   }
 
@@ -165,13 +167,13 @@ qsf_write = function(qsf, path, format = c("qsm", "obj"), binary = TRUE)
 
   for (fmt in format)
   {
-    qsf_write_cpp(qsf, path, fmt, binary)
+    qsf_write_cpp(qsf, path, fmt, binary, archive)
   }
 
   return(invisible(TRUE))
 }
 
-#' Read a QSF Manifest File
+#' Read a QSF File
 #'
 #' Reads a \code{.qsf} manifest file produced by \link{qsf_write} (whenever
 #' \code{"qsm"} is among the requested \code{format}s) and reconstructs the

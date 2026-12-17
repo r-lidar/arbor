@@ -323,14 +323,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // qsf_write_cpp
-void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary);
-RcppExport SEXP _arbor_qsf_write_cpp(SEXP xSEXP, SEXP dirSEXP, SEXP formatSEXP, SEXP binarySEXP) {
+void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary, bool archive);
+RcppExport SEXP _arbor_qsf_write_cpp(SEXP xSEXP, SEXP dirSEXP, SEXP formatSEXP, SEXP binarySEXP, SEXP archiveSEXP) {
 BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::List >::type x(xSEXP);
     Rcpp::traits::input_parameter< std::string >::type dir(dirSEXP);
     Rcpp::traits::input_parameter< std::string >::type format(formatSEXP);
     Rcpp::traits::input_parameter< bool >::type binary(binarySEXP);
-    qsf_write_cpp(x, dir, format, binary);
+    Rcpp::traits::input_parameter< bool >::type archive(archiveSEXP);
+    qsf_write_cpp(x, dir, format, binary, archive);
     return R_NilValue;
 END_RCPP
 }
@@ -481,7 +482,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_arbor_allometry_database_cpp", (DL_FUNC) &_arbor_allometry_database_cpp, 0},
     {"_arbor_allometry_load_cpp", (DL_FUNC) &_arbor_allometry_load_cpp, 1},
     {"_arbor_allometry_clear_cpp", (DL_FUNC) &_arbor_allometry_clear_cpp, 0},
-    {"_arbor_qsf_write_cpp", (DL_FUNC) &_arbor_qsf_write_cpp, 4},
+    {"_arbor_qsf_write_cpp", (DL_FUNC) &_arbor_qsf_write_cpp, 5},
     {"_arbor_qsf_read_cpp", (DL_FUNC) &_arbor_qsf_read_cpp, 1},
     {"_arbor_fit_circloid_cpp", (DL_FUNC) &_arbor_fit_circloid_cpp, 5},
     {"_arbor_aim_disentangle_ids_cpp", (DL_FUNC) &_arbor_aim_disentangle_ids_cpp, 2},

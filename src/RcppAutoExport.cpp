@@ -135,7 +135,7 @@ void allometry_clear_cpp();
 // ========================
 
 //[[Rcpp::export(rng = false)]]
-void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary);
+void qsf_write_cpp(Rcpp::List x, std::string dir, std::string format, bool binary, bool archive);
 
 //[[Rcpp::export(rng = false)]]
 Rcpp::List qsf_read_cpp(std::string filename);

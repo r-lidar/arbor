@@ -36,6 +36,7 @@ OBJECTS = \
   vendor/dbscan/dbscan.o \
   vendor/libqsm/libqsm.o \
   vendor/libqsf/libqsf.o \
+  vendor/miniz/miniz.o \
   experimental/qsm_distance.o \
   experimental/extrat_context.o \
   qsf/QSF.o \

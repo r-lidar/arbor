@@ -39,7 +39,7 @@ Options:
   -obj                Export OBJ
   -ply                Export PLY
 
-The <name>.qsf manifest and the qsm/ folder are always written (existing files are overwritten).
+The <name>.qsf file, a single archive holding every QSM, is always written (an existing file is overwritten).
 
 Example:
   arbor qsf segmented.laz
@@ -85,7 +85,7 @@ Example:
   params = arbor_parameters_default
   if (!is.null(allometry)) params$qsm$allometry_name = allometry
 
-  # Formats. The .qsf manifest and the .qsm files are always written (once), the other
+  # Formats. The .qsf archive (manifest + .qsm files) is always written (once), the other
   # formats are optional.
   formats <- character()
   if (has_flag(args, "-csv")) formats <- c(formats, "csv")
@@ -115,7 +115,7 @@ Settings
   if (!dir.exists(odir)) dir.create(odir, recursive = TRUE)
   qsf_file <- file.path(odir, paste0(tools::file_path_sans_ext(basename(ifiles)), ".qsf"))
 
-  # Single call writing odir/<name>.qsf and odir/qsm/*.qsm
+  # Single call writing odir/<name>.qsf, an archive holding the manifest and every .qsm
   qsf_write(res, qsf_file)
 
   # Optional extra formats: odir/<format>/*.<format>

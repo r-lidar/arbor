@@ -4,7 +4,7 @@
 \alias{qsf_write}
 \title{Write a QSF to Files}
 \usage{
-qsf_write(qsf, path, format = c("qsm", "obj"), binary = TRUE)
+qsf_write(qsf, path, format = c("qsm", "obj"), binary = TRUE, archive = TRUE)
 }
 \arguments{
 \item{qsf}{A QSF object to be written.}
@@ -20,6 +20,11 @@ mode (see Details).}
 \item{binary}{Logical. Indicates whether to output binary or ASCII where supported.
 Defaults to \code{TRUE}. For \code{stl} in particular this also controls whether
 trees stay distinguishable in single-file mode - see Details.}
+
+\item{archive}{Logical. Only used for \code{.qsf} format. If \code{FALSE}
+\code{path} is a manifest and the \code{.qsm} files are written in a sibling
+\code{qsm/} directory. If \code{TRUE} (default) the manifest and the \code{.qsm} files are bundled
+into the single file \code{path}.}
 }
 \value{
 Returns \code{TRUE} invisibly upon completion.
@@ -94,9 +99,7 @@ switch to \code{obj} or \code{ply}, if keeping trees separate matters.
 
 \examples{
 \dontrun{
-# Single-file mode: maybe the simplest use case. Writes forest.qsf file that references 
-# the .qsm files in the subdirectory "qsm/". In this case it does produces numerous
-# files because .qsf file format only contains metadata.
+# Single-file mode: maybe the simplest use case. Writes forest.qsf.
 qsf_write(qsf, "forest.qsf")
 
 # Directory mode: one file per tree.

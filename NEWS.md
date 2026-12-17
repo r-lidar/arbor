@@ -1,3 +1,18 @@
+# v1.3.0
+
+### NEW FEATURES
+
+- `qsf_write(qsf, "forest.qsf")` now writes a single self-contained `.qsf` file that holds the manifest and every `.qsm` file. It is a regular ZIP archive that can be extracted with any tool. Use the new argument `archive = FALSE` to write the manifest and the `qsm/` directory as before. `qsf_read()` reads both kinds of `.qsf` files.
+
+### COMMAND LINE TOOLS
+
+- `arbor qsf` writes a single `.qsf` archive instead of a `.qsf` manifest and a `qsm/` directory.
+
+### C++ LIBRARY
+
+- `QSF::write()` gains an argument `archive`, `true` by default, to write a `.qsf` archive. `QSF::read()` reads both manifests and archives.
+- The library now bundles miniz in `src/vendor/miniz/`: `miniz.c` must be added to the build.
+
 # v1.2.0
 
 ### NEW FEATURES

@@ -2,7 +2,7 @@
 % Please edit documentation in R/qsf_io.R
 \name{qsf_read}
 \alias{qsf_read}
-\title{Read a QSF Manifest File}
+\title{Read a QSF File}
 \usage{
 qsf_read(path)
 }

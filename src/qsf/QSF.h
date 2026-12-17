@@ -68,17 +68,22 @@ public:
   //                      which triangle belongs to which tree. Use ASCII
   //                      STL, OBJ, or PLY instead if that distinction
   //                      matters.
-  void write(const std::string& path, const std::string& format, bool binary = true) const;
-  static QSF read(const std::string& path); // Reads a .qsf manifest file and returns the QSF it describes.
+  //
+  void write(const std::string& path, const std::string& format, bool binary = true, bool archive = true) const;
+  static QSF read(const std::string& path);
+  static bool is_archive(const std::string& path);
 
   const std::unordered_map<int, QSM>& get_qsm_map() const { return qsm_; }
 
 private:
   std::unordered_map<int, QSM> qsm_;
 
+  static QSF read_archive(const std::string& path);
   void write_obj(const std::filesystem::path& file) const;
   void write_ply(const std::filesystem::path& file, bool binary) const;
   void write_stl(const std::filesystem::path& file, bool binary) const;
+  void write_manifest(const std::filesystem::path& manifest_path, bool binary) const;
+  void write_archive(const std::filesystem::path& archive_path, bool binary) const;
   void write_qsf(const std::filesystem::path& qsm_dir, const std::unordered_map<int, std::filesystem::path>& written_files) const;
 };
 
